@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VendorFlow Master | Ultimate Build</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans flex h-screen overflow-hidden">
+
+    <aside id="main-sidebar" class="w-64 bg-slate-900 text-slate-300 flex flex-col shadow-2xl z-50">
+        <div class="p-6 border-b border-slate-800">
+            <h1 class="text-xl font-black text-white tracking-tighter uppercase italic">VENDORFLOW <span class="text-indigo-500">PRO</span></h1>
+            <div id="view-toggle-container" class="mt-4 flex bg-slate-800 rounded-lg p-1 border border-slate-700">
+                <button onclick="switchView('admin')" id="view-admin" class="flex-1 text-[10px] font-bold py-1.5 rounded transition-all">ADMIN</button>
+                <button onclick="switchView('vendor')" id="view-vendor" class="flex-1 text-[10px] font-bold py-1.5 rounded transition-all">VENDOR</button>
+            </div>
+        </div>
+        <nav class="flex-1 overflow-y-auto p-4 space-y-1">
+            <button onclick="showTab('projects')" class="tab-btn active w-full text-left px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-3">📂 Active Tasks</button>
+            <button onclick="showTab('leaderboard')" class="tab-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-3">🏆 Leaderboard</button>
+            <button onclick="showTab('feedback')" class="tab-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-3">💬 Feedback Log</button>
+            <button onclick="showTab('finance')" class="tab-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-3">💰 Payout Tracking</button>
+            <button onclick="showTab('sop')" class="tab-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-3">📘 Resource Hub</button>
+            <div class="pt-10">
+                <button onclick="exportToExcel()" class="w-full bg-emerald-600 text-white px-3 py-2 rounded-lg text-[10px] font-black uppercase hover:bg-emerald-700 shadow-lg">📊 Monthly Multi-Sheet Audit</button>
+            </div>
+        </nav>
+    </aside>
+
+    <main class="flex-1 flex flex-col overflow-hidden">
+        <header class="bg-white border-b border-slate-200 px-8 py-4 flex justify-between items-center shadow-sm">
+            <h2 id="tab-title" class="text-lg font-bold text-slate-800 uppercase tracking-tight">Active Tasks</h2>
+            <div id="admin-actions" class="flex gap-3">
+                <input type="text" id="global-search" oninput="renderAll()" placeholder="Search project..." class="border rounded-lg px-3 py-1.5 text-xs focus:ring-2 focus:ring-indigo-500 outline-none">
+                <button onclick="toggleModal()" class="bg-indigo-600 text-white px-4 py-1.5 rounded-lg text-xs font-bold hover:bg-indigo-700 shadow-md">+ ASSIGN</button>
+            </div>
+        </header>
+
+        <section id="content-viewport" class="flex-1 overflow-y-auto p-8 bg-slate-50"></section>
+    </main>
+
+    <div id="modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-[100]">
+        <div class="bg-white rounded-[2.5rem] w-full max-w-md p-8 shadow-2xl">
+            <h2 class="text-2xl font-black mb-4 text-slate-800">Assign New Task</h2>
+            <form id="project-form" class="grid grid-cols-2 gap-3">
+                <input type="text" id="p-name" placeholder="Project Name" class="col-span-2 border rounded-xl p-3 text-sm" required>
+                <input type="text" id="p-vendor" placeholder="Vendor Name (A, B, C)" class="border rounded-xl p-3 text-sm" required>
+                <input type="number" id="p-cost" placeholder="Task Value (₹)" class="border rounded-xl p-3 text-sm" required>
+                <select id="p-priority" class="border rounded-xl p-3 text-sm">
+                    <option value="High">Priority: High</option>
+                    <option value="Medium" selected>Priority: Medium</option>
+                    <option value="Low">Priority: Low</option>
+                </select>
+                <input type="datetime-local" id="p-deadline" class="border rounded-xl p-3 text-sm col-span-2" required>
+                <textarea id="p-brief" placeholder="Instructions/Comments for Vendor..." class="col-span-2 border rounded-xl p-3 text-sm h-20"></textarea>
+                <input type="url" id="p-admin-link" placeholder="Reference Link for Vendor (Drive/Brief)" class="col-span-2 border rounded-xl p-3 text-sm bg-slate-50">
+                
+                <div class="col-span-2 flex gap-2 mt-4">
+                    <button type="button" onclick="toggleModal()" class="flex-1 py-3 border rounded-xl text-sm font-bold">Cancel</button>
+                    <button type="submit" class="flex-1 bg-indigo-600 text-white py-3 rounded-xl text-sm font-bold shadow-lg">Confirm</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // CONFIG
+        const firebaseConfig = {
+            apiKey: "AIzaSyCwAgdMQcaX91d98IGRZEmUcaD-54lqdDw",
+            authDomain: "webapp-97f44.firebaseapp.com",
+            projectId: "webapp-97f44",
+            storageBucket: "webapp-97f44.firebasestorage.app",
+            messagingSenderId: "907600719303",
+            appId: "1:907600719303:web:afa1d010eb867d652a3de2",
+            databaseURL: "https://webapp-97f44-default-rtdb.asia-southeast1.firebasedatabase.app" 
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+        let allData = {};
+        let currentTab = 'projects';
+        
+        const urlParams = new URLSearchParams(window.location.search);
+        let userRole = urlParams.get('view') === 'vendor' ? 'vendor' : 'admin';
+
+        function switchView(role) {
+            userRole = role;
+            document.getElementById('view-admin').className = role === 'admin' ? "flex-1 text-[10px] font-bold py-1.5 rounded bg-indigo-600 text-white" : "flex-1 text-[10px] font-bold py-1.5 rounded text-slate-400";
+            document.getElementById('view-vendor').className = role === 'vendor' ? "flex-1 text-[10px] font-bold py-1.5 rounded bg-indigo-600 text-white" : "flex-1 text-[10px] font-bold py-1.5 rounded text-slate-400";
+            document.getElementById('admin-actions').style.display = role === 'admin' ? 'flex' : 'none';
+            renderAll();
+        }
+
+        function showTab(tabId) {
+            currentTab = tabId;
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('bg-slate-800', 'text-white'));
+            event.currentTarget.classList.add('bg-slate-800', 'text-white');
+            document.getElementById('tab-title').innerText = event.currentTarget.innerText;
+            renderAll();
+        }
+
+        function toggleModal() { document.getElementById('modal').classList.toggle('hidden'); }
+
+        document.getElementById('project-form').onsubmit = function(e) {
+            e.preventDefault();
+            db.ref('projects').push({
+                projectName: document.getElementById('p-name').value,
+                vendorName: document.getElementById('p-vendor').value.toUpperCase(),
+                cost: parseFloat(document.getElementById('p-cost').value),
+                priority: document.getElementById('p-priority').value,
+                brief: document.getElementById('p-brief').value,
+                adminRefLink: document.getElementById('p-admin-link').value || "",
+                expectedDelivery: document.getElementById('p-deadline').value,
+                submissionLink: "",
+                status: "Ongoing",
+                paymentStatus: "Unpaid",
+                adminFeedback: "",
+                timestamp: Date.now()
+            }).then(() => { toggleModal(); this.reset(); });
+        };
+
+        function updateField(key, field, val) { db.ref('projects/' + key).update({ [field]: val }); }
+
+        function renderAll() {
+            const viewport = document.getElementById('content-viewport');
+            const search = document.getElementById('global-search').value.toLowerCase();
+            viewport.innerHTML = '';
+            
+            const projects = allData ? Object.keys(allData).map(k => ({...allData[k], key: k}))
+                             .filter(p => p.projectName.toLowerCase().includes(search) || p.vendorName.toLowerCase().includes(search)) : [];
+
+            if(currentTab === 'projects') {
+                const grid = document.createElement('div');
+                grid.className = 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6';
+                projects.forEach(p => {
+                    grid.innerHTML += `
+                        <div class="bg-white p-6 rounded-[2rem] shadow-sm border border-slate-100 flex flex-col h-full hover:shadow-md transition">
+                            <div class="flex justify-between items-start mb-3">
+                                <h3 class="font-black text-slate-800 text-xs uppercase leading-tight">${p.projectName}</h3>
+                                <span class="text-[8px] px-2 py-0.5 rounded-full font-black ${p.status === 'Completed' ? 'bg-emerald-100 text-emerald-600' : 'bg-indigo-100 text-indigo-600'} uppercase">${p.status}</span>
+                            </div>
+                            
+                            <div class="bg-slate-50 p-4 rounded-2xl mb-4 border border-slate-100">
+                                <p class="text-[9px] font-black text-slate-400 uppercase mb-2">Instructions & Reference</p>
+                                <p class="text-xs text-slate-600 line-clamp-2 mb-2 italic">"${p.brief || 'No text brief'}"</p>
+                                ${p.adminRefLink ? `<a href="${p.adminRefLink}" target="_blank" class="text-[9px] font-black text-indigo-600 underline">🔗 TRACK BRIEF LINK</a>` : ''}
+                            </div>
+
+                            <div class="space-y-3 flex-1">
+                                <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Vendor: ${p.vendorName} • ₹${p.cost}</p>
+                                ${userRole === 'vendor' ? `
+                                    <input type="url" placeholder="Paste Your Submission Link (mp4/pdf)" 
+                                        onblur="updateField('${p.key}', 'submissionLink', this.value)"
+                                        class="w-full text-[10px] border rounded-xl p-2.5 bg-indigo-50/30 font-bold focus:ring-1 focus:ring-indigo-500 outline-none" value="${p.submissionLink}">
+                                ` : `
+                                    <div class="p-3 bg-white border border-dashed rounded-xl flex justify-between items-center">
+                                        <span class="text-[9px] font-black text-slate-300 uppercase">Submission:</span>
+                                        ${p.submissionLink ? `<a href="${p.submissionLink}" target="_blank" class="text-[10px] font-black text-indigo-600 underline">VIEW FILES</a>` : '<span class="text-[9px] text-slate-300 italic">NOT SUBMITTED</span>'}
+                                    </div>
+                                `}
+                            </div>
+
+                            <div class="mt-6 pt-4 border-t border-slate-50 flex flex-wrap gap-2">
+                                ${userRole === 'admin' ? `
+                                    <select onchange="updateField('${p.key}', 'status', this.value)" class="text-[9px] font-black rounded-lg border p-1 uppercase bg-slate-900 text-white">
+                                        <option value="Ongoing" ${p.status==='Ongoing'?'selected':''}>Ongoing</option>
+                                        <option value="Completed" ${p.status==='Completed'?'selected':''}>Completed</option>
+                                    </select>
+                                    <select onchange="updateField('${p.key}', 'paymentStatus', this.value)" class="text-[9px] font-black rounded-lg border p-1 uppercase">
+                                        <option value="Unpaid" ${p.paymentStatus==='Unpaid'?'selected':''}>Unpaid</option>
+                                        <option value="Paid" ${p.paymentStatus==='Paid'?'selected':''}>Paid</option>
+                                    </select>
+                                    <button onclick="db.ref('projects/${p.key}').remove()" class="text-[9px] text-red-400 font-black uppercase ml-auto">Delete</button>
+                                ` : `
+                                    <span class="text-[9px] font-black text-slate-400 uppercase">STATUS: ${p.status}</span>
+                                `}
+                            </div>
+                        </div>`;
+                });
+                viewport.appendChild(grid);
+            }
+
+            if(currentTab === 'leaderboard') {
+                const stats = {};
+                projects.forEach(p => {
+                    if(!stats[p.vendorName]) stats[p.vendorName] = { earnings: 0, completedTasks: 0 };
+                    // Leaderboard only detects and counts COMPLETED tasks
+                    if(p.status === 'Completed') {
+                        stats[p.vendorName].earnings += p.cost;
+                        stats[p.vendorName].completedTasks++;
+                    }
+                });
+                const sorted = Object.entries(stats).sort((a,b) => b[1].earnings - a[1].earnings);
+                viewport.innerHTML = `
+                    <div class="max-w-2xl space-y-4">
+                        <div class="bg-indigo-600 p-8 rounded-[2.5rem] text-white mb-6">
+                            <h2 class="text-3xl font-black">Performance Leaderboard</h2>
+                            <p class="text-sm opacity-80">Ranks updated automatically based on <b>Completed</b> tasks.</p>
+                        </div>
+                        ${sorted.length === 0 ? '<p class="text-slate-400 italic p-6">No completed tasks yet. Leaderboard will update once Admin marks a task as Completed.</p>' : 
+                        sorted.map(([v, s], i) => `
+                            <div class="bg-white p-6 rounded-3xl flex justify-between items-center shadow-sm border border-slate-100">
+                                <div class="flex items-center gap-6">
+                                    <span class="text-3xl font-black text-slate-100 tracking-tighter">#${i+1}</span>
+                                    <div><p class="font-black text-slate-800 text-lg uppercase">${v}</p><p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">${s.completedTasks} Tasks Finalized</p></div>
+                                </div>
+                                <div class="text-right"><p class="text-xl font-black text-indigo-600">₹${s.earnings}</p></div>
+                            </div>`).join('')}
+                    </div>`;
+            }
+
+            if(currentTab === 'feedback') {
+                const flist = document.createElement('div');
+                flist.className = 'space-y-4 max-w-4xl';
+                projects.filter(p => p.submissionLink).forEach(p => {
+                    flist.innerHTML += `
+                        <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200">
+                            <div class="flex justify-between items-center mb-4">
+                                <h4 class="font-black text-slate-800 uppercase text-xs">${p.projectName} Submissions</h4>
+                                <a href="${p.submissionLink}" target="_blank" class="text-[9px] font-black text-indigo-600 underline uppercase tracking-widest">Open Submission</a>
+                            </div>
+                            <div class="grid md:grid-cols-2 gap-4">
+                                <div class="text-[11px] text-slate-500 bg-slate-50 p-4 rounded-2xl italic border border-slate-100">"Brief: ${p.brief}"</div>
+                                <div>
+                                    ${userRole === 'admin' ? `
+                                        <textarea onblur="updateField('${p.key}', 'adminFeedback', this.value)" 
+                                            class="w-full text-xs border rounded-2xl p-4 h-24 outline-none focus:ring-1 focus:ring-indigo-500" 
+                                            placeholder="Type your feedback here...">${p.adminFeedback}</textarea>
+                                    ` : `
+                                        <div class="p-4 bg-indigo-50 border border-indigo-100 rounded-2xl"><p class="text-[11px] font-bold text-indigo-600 uppercase mb-1">Admin Feedback:</p><p class="text-xs text-indigo-800">${p.adminFeedback || 'Review in progress...'}</p></div>
+                                    `}
+                                </div>
+                            </div>
+                        </div>`;
+                });
+                viewport.appendChild(flist);
+            }
+
+            if(currentTab === 'finance') {
+                const fgrid = document.createElement('div');
+                fgrid.className = 'grid grid-cols-1 md:grid-cols-3 gap-6';
+                const fstats = {};
+                projects.forEach(p => {
+                    if(!fstats[p.vendorName]) fstats[p.vendorName] = { earnings: 0, pending: 0 };
+                    if(p.paymentStatus === 'Paid') fstats[p.vendorName].earnings += p.cost;
+                    else fstats[p.vendorName].pending += p.cost;
+                });
+                Object.keys(fstats).forEach(v => {
+                    fgrid.innerHTML += `
+                        <div class="bg-white p-6 rounded-3xl shadow-sm border-t-4 border-indigo-600">
+                            <p class="text-[10px] font-black text-slate-400 uppercase">Vendor ${v}</p>
+                            <h4 class="text-3xl font-black text-slate-900 mt-1">₹${fstats[v].earnings + fstats[v].pending}</h4>
+                            <div class="flex justify-between mt-4 text-[9px] font-black uppercase tracking-widest">
+                                <span class="text-emerald-500">PAID: ₹${fstats[v].earnings}</span>
+                                <span class="text-amber-500">DUE: ₹${fstats[v].pending}</span>
+                            </div>
+                        </div>`;
+                });
+                viewport.appendChild(fgrid);
+            }
+        }
+
+        function exportToExcel() {
+            const wb = XLSX.utils.book_new();
+            const master = Object.values(allData).map(p => ({ "Project": p.projectName, "Vendor": p.vendorName, "Amount": p.cost, "Status": p.status, "Payment": p.paymentStatus, "Submission": p.submissionLink }));
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(master), "Master Audit");
+            const vendors = [...new Set(Object.values(allData).map(p => p.vendorName))];
+            vendors.forEach(v => {
+                const vendorData = Object.values(allData).filter(p => p.vendorName === v).map(p => ({ "Project": p.projectName, "Cost": p.cost, "Status": p.status, "Link": p.submissionLink }));
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(vendorData), `Vendor_${v}`);
+            });
+            XLSX.writeFile(wb, "VendorFlow_Monthly_Report_Feb2026.xlsx");
+        }
+
+        db.ref('projects').on('value', snap => { allData = snap.val(); renderAll(); });
+        switchView(userRole);
+    </script>
+</body>
+</html>
